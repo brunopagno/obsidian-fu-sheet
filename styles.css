@@ -1,8 +1,165 @@
-/*
+/* Layout only: Obsidian's own styles handle inputs, buttons and colors. */
 
-This CSS file will be included with your plugin, and
-available in the app when your plugin is enabled.
+.fu-inner {
+	max-width: 960px;
+	margin: 0 auto;
+	display: flex;
+	flex-direction: column;
+	gap: var(--size-4-3);
+}
 
-If your plugin does not need CSS, delete this file.
+.fu-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+	gap: var(--size-4-3);
+}
 
-*/
+.fu-section {
+	background: var(--background-secondary);
+	border-radius: var(--radius-m);
+	padding: var(--size-4-3);
+}
+
+.fu-sheet h3 {
+	margin-top: 0;
+}
+
+.fu-row,
+.fu-card {
+	background: var(--background-primary);
+	border-radius: var(--radius-m);
+	padding: var(--size-2-3);
+}
+
+.fu-row {
+	display: flex;
+	align-items: flex-start;
+	gap: var(--size-2-2);
+	margin-bottom: var(--size-2-3);
+}
+
+.fu-row-fields {
+	flex: 1;
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-end;
+	gap: var(--size-2-3);
+}
+
+.fu-field {
+	display: flex;
+	flex-direction: column;
+	flex: 1 1 120px;
+}
+
+/* The first field of each group (name, identity) gets the most room. */
+.fu-row-fields > .fu-field:first-child { flex: 3 1 200px; }
+.fu-area,
+.fu-emotions,
+.fu-nested { flex-basis: 100%; }
+
+.fu-sheet input,
+.fu-sheet textarea,
+.fu-sheet select {
+	width: 100%;
+}
+
+.fu-sheet textarea {
+	field-sizing: content;
+	min-height: 2.5em;
+}
+
+.fu-label,
+.fu-hint {
+	font-size: var(--font-ui-smaller);
+	color: var(--text-muted);
+}
+
+.mod-warning {
+	color: var(--text-warning);
+}
+
+.fu-attributes {
+	display: grid;
+	grid-template-columns: 1fr 1fr;
+	gap: var(--size-2-3);
+}
+
+.fu-attributes .fu-card {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: var(--size-2-2);
+}
+
+.fu-attribute-name {
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-bold);
+}
+
+.fu-sheet .fu-attributes select {
+	width: auto;
+}
+
+.fu-stats {
+	display: grid;
+	grid-template-columns: repeat(3, 1fr);
+	gap: var(--size-2-3);
+}
+
+.fu-card .fu-field {
+	flex: none;
+}
+
+.fu-nested {
+	padding-left: var(--size-4-3);
+	border-left: 2px solid var(--background-modifier-border);
+}
+
+.fu-nested .fu-row {
+	background: var(--background-secondary);
+}
+
+.fu-strength {
+	align-self: center;
+	min-width: 2em;
+	padding: var(--size-2-1) var(--size-2-2);
+	border-radius: var(--radius-s);
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+	font-size: var(--font-ui-large);
+	font-weight: var(--font-bold);
+	text-align: center;
+}
+
+.fu-emotions {
+	display: flex;
+	flex-wrap: wrap;
+	gap: var(--size-2-2);
+}
+
+.fu-emotion-pair {
+	display: inline-flex;
+	border: 1px solid var(--background-modifier-border);
+	border-radius: var(--radius-s);
+	overflow: hidden;
+}
+
+.fu-emotions button {
+	height: auto;
+	padding: 0 var(--size-2-2);
+	border-radius: 0;
+	box-shadow: none;
+	background: transparent;
+	color: var(--text-faint);
+	font-size: var(--font-ui-smaller);
+}
+
+.fu-emotions button.mod-cta {
+	background: var(--interactive-accent);
+	color: var(--text-on-accent);
+}
+
+.fu-sheet .fu-notes {
+	min-height: 8em;
+}
