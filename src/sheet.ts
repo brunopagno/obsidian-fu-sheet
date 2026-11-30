@@ -99,7 +99,7 @@ const NAME_NOTES: Field[] = [
 	{ key: 'notes', label: 'Notes' },
 ];
 
-const ATTRIBUTES = { dex: 'Dexterity', ins: 'Insight', mig: 'Might', wlp: 'Willpower' };
+const ATTRIBUTES = { mig: 'Might', dex: 'Dexterity', ins: 'Insight', wlp: 'Willpower' };
 const DICE = [6, 8, 10, 12];
 
 /** Opposing emotions: a bond holds at most one of each pair. */
