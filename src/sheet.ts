@@ -1,6 +1,6 @@
-import { FileView, getFrontMatterInfo, setIcon, TFile } from 'obsidian';
+import { App, FileView, getFrontMatterInfo, setIcon, TFile } from 'obsidian';
 
-type Data = Record<string, any>;
+export type Data = Record<string, any>;
 
 export const VIEW_TYPE = 'fu-sheet-view';
 
@@ -33,25 +33,22 @@ interface Field {
 	redraw?: boolean;
 }
 
-const HEADER: Field[] = [
+const TRAITS: Field[] = [
 	{ key: 'identity', label: 'Identity', placeholder: 'Who you are, in a short sentence' },
 	{ key: 'theme', label: 'Theme', placeholder: 'Ambition, Anger, Belonging…' },
 	{ key: 'origin', label: 'Origin', placeholder: 'Where you come from' },
-	{ key: 'level', label: 'Level', redraw: true },
-	{ key: 'fabula', label: 'Fabula points' },
-	{ key: 'zenit', label: 'Zenit' },
 ];
 
 const CLASS: Field[] = [
 	{ key: 'name', label: 'Class' },
-	{ key: 'level', label: 'Level', redraw: true },
+	{ key: 'level', label: 'Lvl', redraw: true },
 	{ key: 'benefits', label: 'Free benefits', placeholder: '+5 HP, martial armor…' },
 ];
 
 const SKILL: Field[] = [
-	{ key: 'name', label: 'Skill' },
-	{ key: 'sl', label: 'SL' },
-	{ key: 'text', label: 'Effect', area: true },
+	{ key: 'name', placeholder: 'Skill' },
+	{ key: 'sl', placeholder: 'SL' },
+	{ key: 'text', placeholder: 'Effect', area: true },
 ];
 
 const WEAPON: Field[] = [
@@ -73,12 +70,13 @@ const SHIELD: Field[] = [
 ];
 
 const SPELL: Field[] = [
-	{ key: 'name', label: 'Name' },
-	{ key: 'mp', label: 'MP', placeholder: '10' },
-	{ key: 'target', label: 'Target', placeholder: 'One creature' },
-	{ key: 'duration', label: 'Duration', placeholder: 'Instantaneous' },
-	{ key: 'text', label: 'Effect', area: true },
+	{ key: 'name', placeholder: 'Name' },
+	{ key: 'mp', placeholder: 'MP' },
+	{ key: 'target', placeholder: 'Targets' },
+	{ key: 'duration', placeholder: 'Duration' },
+	{ key: 'text', placeholder: 'Effect', area: true },
 ];
+const SPELL_COLUMNS = ['Name', 'MP', 'Targets', 'Duration'];
 
 const BOND_NAME: Field = { key: 'name', placeholder: 'Person, group or ideal' };
 
@@ -175,18 +173,19 @@ export class SheetView extends FileView {
 
 		this.renderHeader(sheet);
 
-		const top = sheet.createDiv('fu-grid');
-		this.renderAttributes(top);
-		this.renderStats(top);
+		const columns = sheet.createDiv('fu-columns');
+		const left = columns.createDiv('fu-column');
+		this.renderTraits(left);
+		this.renderBonds(left);
+
+		const right = columns.createDiv('fu-column');
+		this.renderAttributes(right);
+		this.renderResources(right);
 
 		this.renderClasses(sheet);
 		this.renderEquipment(sheet);
 		this.renderSpells(sheet);
-
-		const bottom = sheet.createDiv('fu-grid');
-		this.renderBonds(bottom);
-		this.renderInventory(bottom);
-
+		this.renderBackpack(sheet);
 		void this.renderNotes(sheet);
 	}
 
@@ -195,78 +194,48 @@ export class SheetView extends FileView {
 	}
 
 	private renderHeader(parent: HTMLElement) {
-		parent.createEl('h1', { text: this.file?.basename ?? '' });
-		this.fields(parent.createDiv('fu-row-fields'), this.character, HEADER);
+		const head = parent.createDiv('fu-head');
+		head.createEl('h1', { cls: 'fu-name', text: this.file?.basename ?? '' });
+
+		const badges = head.createDiv('fu-badges');
+		this.badge(badges, 'level', 'Level', { solid: true, redraw: true });
+		this.badge(badges, 'fabula', 'Fabula');
 	}
 
-	private renderAttributes(parent: HTMLElement) {
-		const cards = section(parent, 'Attributes').createDiv('fu-attributes');
-
-		for (const [key, name] of Object.entries(ATTRIBUTES)) {
-			const card = cards.createDiv({ cls: 'fu-card', attr: { title: name } });
-			card.createSpan({ cls: 'fu-attribute-name', text: key.toUpperCase() });
-
-			const select = card.createEl('select', { cls: 'dropdown', attr: { 'aria-label': name } });
-			for (const size of DICE) {
-				select.createEl('option', { value: String(size), text: `d${size}` });
-			}
-			select.value = String(diceSize(this.character.attributes[key]));
-			select.onchange = () => {
-				this.character.attributes[key] = Number(select.value);
-				this.saveAndRerender();
-			};
-		}
+	private renderTraits(parent: HTMLElement) {
+		const body = tabbedSection(parent, 'Traits');
+		this.fields(body.createDiv('fu-traits'), this.character, TRAITS);
 	}
 
-	private renderStats(parent: HTMLElement) {
-		const { attributes } = this.character;
-		// `base` is the value before bonuses, shown as the placeholder and in the hint.
-		const stats = [
-			{ key: 'hp', label: 'HP', formula: 'MIG × 5 + level + bonuses', base: diceSize(attributes.mig) * 5 + this.level },
-			{ key: 'mp', label: 'MP', formula: 'WLP × 5 + level + bonuses', base: diceSize(attributes.wlp) * 5 + this.level },
-			{ key: 'ip', label: 'IP', formula: '6 + bonuses', base: 6 },
-			{ key: 'def', label: 'Defense', formula: 'DEX die (or armor value) + shield/bonuses', base: diceSize(attributes.dex) },
-			{ key: 'mdef', label: 'M. defense', formula: 'INS die + armor/shield/bonuses', base: diceSize(attributes.ins) },
-			{ key: 'init', label: 'Initiative', formula: 'Sum of armor/shield modifiers', base: 0 },
-		];
+	private renderBonds(parent: HTMLElement) {
+		const body = tabbedSection(parent, 'Bonds', 'fu-bonds');
 
-		const cards = section(parent, 'Statistics').createDiv('fu-stats');
-		for (const stat of stats) {
-			const card = cards.createDiv('fu-card');
-			const input = this.field(card, this.character, {
-				key: stat.key,
-				label: stat.label,
-				placeholder: String(stat.base),
-				redraw: true,
-			});
-			input.title = `${stat.formula} (${stat.base} before bonuses)`;
-
-			const value = this.character[stat.key];
-			if (value === undefined) {
-				card.createDiv({ cls: 'fu-hint', text: `${stat.formula}. ${stat.base} before bonuses.` });
-			} else if (stat.key === 'hp') {
-				card.createDiv({ cls: 'fu-hint mod-warning', text: `Crisis ≤ ${Math.floor(Number(value) / 2)}` });
+		this.list(body, this.character.bonds, 'bond', (row, bond) => {
+			if (!Array.isArray(bond.emotions)) {
+				bond.emotions = [];
 			}
-		}
-	}
+			this.field(row, bond, BOND_NAME);
 
-	private renderClasses(parent: HTMLElement) {
-		const body = section(parent, 'Classes');
-		const classes: Data[] = this.character.classes;
-
-		const total = classes.reduce((sum, characterClass) => sum + (Number(characterClass?.level) || 0), 0);
-		body.createDiv({
-			cls: total === this.level ? 'fu-hint' : 'fu-hint mod-warning',
-			text: `Class levels: ${total} / ${this.level}`,
-		});
-
-		this.list(body, classes, 'class', (row, characterClass) => {
-			this.fields(row, characterClass, CLASS);
-			if (!Array.isArray(characterClass.skills)) {
-				characterClass.skills = [];
+			const emotions = row.createDiv('fu-emotions');
+			for (const pair of EMOTION_PAIRS) {
+				const group = emotions.createDiv('fu-emotion-pair');
+				for (const emotion of pair) {
+					const tick = group.createEl('label', { cls: 'fu-tick' });
+					const checkbox = tick.createEl('input', { type: 'checkbox' });
+					checkbox.checked = bond.emotions.includes(emotion);
+					checkbox.onchange = () => {
+						bond.emotions = toggleEmotion(bond.emotions, emotion);
+						this.saveAndRerender();
+					};
+					tick.appendText(emotion);
+				}
 			}
-			this.list(row.createDiv('fu-nested'), characterClass.skills, 'skill', (skillRow, skill) => {
-				this.fields(skillRow, skill, SKILL);
+
+			const strength = bond.emotions.length;
+			row.createSpan({
+				cls: strength ? 'fu-strength' : 'fu-strength is-zero',
+				text: String(strength),
+				attr: { title: 'Bond strength', 'aria-label': `Bond strength ${strength}` },
 			});
 		});
 	}
@@ -277,7 +246,7 @@ export class SheetView extends FileView {
 		body.createEl('h4', { text: 'Weapons' });
 		this.list(body, this.character.weapons, 'weapon', (row, weapon) => this.fields(row, weapon, WEAPON));
 
-		const gear = body.createDiv('fu-grid');
+		const gear = body.createDiv('fu-gear');
 		this.renderGear(gear, 'Armor', this.character.armor, ARMOR);
 		this.renderGear(gear, 'Shield', this.character.shield, SHIELD);
 
@@ -291,42 +260,95 @@ export class SheetView extends FileView {
 		this.fields(box.createDiv('fu-row-fields'), item, spec);
 	}
 
-	private renderSpells(parent: HTMLElement) {
-		const body = section(parent, 'Spells');
-		this.list(body, this.character.spells, 'spell', (row, spell) => this.fields(row, spell, SPELL));
+	private renderBackpack(parent: HTMLElement) {
+		const body = section(parent, 'Backpack').createDiv('fu-backpack');
+		const items = body.createDiv();
+		this.list(items, this.character.inventory, 'item', (row, item) => this.fields(row, item, NAME_NOTES));
+		this.badge(body, 'zenit', 'Zenit', { solid: true });
 	}
 
-	private renderBonds(parent: HTMLElement) {
-		const body = section(parent, 'Bonds');
+	private renderAttributes(parent: HTMLElement) {
+		const row = section(parent, 'Attributes').createDiv('fu-attributes');
 
-		this.list(body, this.character.bonds, 'bond', (row, bond) => {
-			if (!Array.isArray(bond.emotions)) {
-				bond.emotions = [];
+		for (const [key, name] of Object.entries(ATTRIBUTES)) {
+			const attribute = row.createEl('label', { cls: 'fu-attribute', attr: { title: name } });
+			attribute.createSpan({ cls: 'fu-attribute-name', text: key });
+
+			const select = attribute.createEl('select', { cls: 'dropdown', attr: { 'aria-label': name } });
+			for (const size of DICE) {
+				select.createEl('option', { value: String(size), text: `d${size}` });
 			}
-			this.field(row, bond, BOND_NAME);
-			row.createSpan({
-				cls: 'fu-strength',
-				text: String(bond.emotions.length),
-				attr: { title: 'Bond strength', 'aria-label': 'Bond strength' },
+			select.value = String(diceSize(this.character.attributes[key]));
+			select.onchange = () => {
+				this.character.attributes[key] = Number(select.value);
+				this.saveAndRerender();
+			};
+		}
+	}
+
+	/** HP, MP and IP, then the defenses. Placeholders show the value before bonuses. */
+	private renderResources(parent: HTMLElement) {
+		const body = section(parent, 'Stats');
+		const { attributes } = this.character;
+
+		const resources = [
+			{ key: 'hp', label: 'HP', formula: 'MIG×5 + lvl + bonuses', base: diceSize(attributes.mig) * 5 + this.level },
+			{ key: 'mp', label: 'MP', formula: 'WLP×5 + lvl + bonuses', base: diceSize(attributes.wlp) * 5 + this.level },
+			{ key: 'ip', label: 'IP', formula: '6 + bonuses', base: 6 },
+		];
+		for (const resource of resources) {
+			const row = body.createDiv(`fu-resource fu-${resource.key}`);
+			row.createSpan({ cls: 'fu-resource-name', text: resource.label });
+			const input = this.field(row, this.character, {
+				key: resource.key,
+				label: `${resource.formula}`,
+				placeholder: String(resource.base),
+				redraw: resource.key === 'hp',
 			});
 
-			const emotions = row.createDiv('fu-emotions');
-			for (const pair of EMOTION_PAIRS) {
-				const group = emotions.createDiv('fu-emotion-pair');
-				for (const emotion of pair) {
-					const active = bond.emotions.includes(emotion);
-					button(group, emotion, () => {
-						bond.emotions = toggleEmotion(bond.emotions, emotion);
-						this.saveAndRerender();
-					}, active ? 'mod-cta' : '');
-				}
+			const hp = this.character.hp;
+			if (resource.key === 'hp' && hp !== undefined) {
+				input.parentElement?.createSpan({ cls: 'fu-crisis', text: `Crisis ≤ ${Math.floor(Number(hp) / 2)}` });
 			}
+		}
+
+		this.fields(body.createDiv('fu-defenses'), this.character, [
+			{ key: 'def', label: 'Defense', placeholder: String(diceSize(attributes.dex)) },
+			{ key: 'mdef', label: 'Magic defense', placeholder: String(diceSize(attributes.ins)) },
+			{ key: 'init', label: 'Initiative mod.', placeholder: '0' },
+		]);
+	}
+
+	private renderClasses(parent: HTMLElement) {
+		const body = section(parent, 'Classes', 'fu-classes');
+		const classes: Data[] = this.character.classes;
+
+		const total = classes.reduce((sum, characterClass) => sum + (Number(characterClass?.level) || 0), 0);
+		body.createSpan({
+			cls: total === this.level ? 'fu-banner-aside' : 'fu-banner-aside mod-warning',
+			text: `${total} / ${this.level} levels`,
+		});
+
+		this.list(body, classes, 'class', (row, characterClass) => {
+			this.fields(row, characterClass, CLASS);
+			if (!Array.isArray(characterClass.skills)) {
+				characterClass.skills = [];
+			}
+			this.list(row.createDiv('fu-nested'), characterClass.skills, 'skill', (skillRow, skill) => {
+				this.fields(skillRow, skill, SKILL);
+			});
 		});
 	}
 
-	private renderInventory(parent: HTMLElement) {
-		const body = section(parent, 'Inventory');
-		this.list(body, this.character.inventory, 'item', (row, item) => this.fields(row, item, NAME_NOTES));
+	private renderSpells(parent: HTMLElement) {
+		const body = section(parent, 'Spells', 'fu-spells');
+
+		const headings = body.createDiv('fu-column-heads');
+		for (const column of SPELL_COLUMNS) {
+			headings.createSpan({ text: column });
+		}
+
+		this.list(body, this.character.spells, 'spell', (row, spell) => this.fields(row, spell, SPELL));
 	}
 
 	/** The note body (everything after the frontmatter), edited as plain text. */
@@ -339,8 +361,7 @@ export class SheetView extends FileView {
 			attr: { placeholder: 'Backstory, session notes…', 'aria-label': 'Notes' },
 		});
 
-		const text = await this.app.vault.cachedRead(file);
-		notes.value = text.slice(getFrontMatterInfo(text).contentStart).trim();
+		notes.value = await readNoteBody(this.app, file);
 
 		notes.onchange = () => {
 			const body = notes.value.trim();
@@ -360,21 +381,34 @@ export class SheetView extends FileView {
 		}
 
 		const input = spec.area ? wrapper.createEl('textarea') : wrapper.createEl('input', { type: 'text' });
-		input.value = String(obj[spec.key] ?? '');
 		input.placeholder = spec.placeholder ?? '';
 		if (!spec.label) {
 			input.ariaLabel = spec.placeholder ?? null;
 		}
+		this.bind(input, obj, spec.key, spec.redraw);
+		return input;
+	}
 
+	/** A round badge (level, Fabula points, zenit) bound to a top-level value. */
+	private badge(parent: HTMLElement, key: string, caption: string, options: { solid?: boolean; redraw?: boolean } = {}) {
+		const badge = parent.createEl('label', { cls: 'fu-badge' });
+		const ring = badge.createSpan({ cls: options.solid ? 'fu-ring is-solid' : 'fu-ring' });
+		const input = ring.createEl('input', { type: 'text', attr: { 'aria-label': caption } });
+		this.bind(input, this.character, key, options.redraw);
+		badge.createSpan({ cls: 'fu-badge-caption', text: caption });
+	}
+
+	/** Shows `obj[key]` in the input and saves it back on change. */
+	private bind(input: HTMLInputElement | HTMLTextAreaElement, obj: Data, key: string, redraw = false) {
+		input.value = String(obj[key] ?? '');
 		input.onchange = () => {
-			obj[spec.key] = parseValue(input.value);
-			if (spec.redraw) {
+			obj[key] = parseValue(input.value);
+			if (redraw) {
 				this.saveAndRerender();
 			} else {
 				this.save();
 			}
 		};
-		return input;
 	}
 
 	private fields(parent: HTMLElement, obj: Data, specs: Field[]) {
@@ -402,14 +436,20 @@ export class SheetView extends FileView {
 			};
 		});
 
-		button(parent, `Add ${noun}`, () => {
+		button(parent, `+ ${capitalize(noun)}`, () => {
 			items.push({});
 			this.saveAndRerender();
-		});
+		}, 'fu-add');
 	}
 }
 
 // ------------------------------------------------------------ helpers
+
+/** The note body: everything after the frontmatter. */
+export async function readNoteBody(app: App, file: TFile): Promise<string> {
+	const text = await app.vault.cachedRead(file);
+	return text.slice(getFrontMatterInfo(text).contentStart).trim();
+}
 
 function withDefaults(frontmatter: Data | undefined): Data {
 	const character = { ...structuredClone(DEFAULTS), ...structuredClone(frontmatter ?? {}) };
@@ -451,10 +491,22 @@ function toggleEmotion(current: string[], emotion: string): string[] {
 	return EMOTIONS.filter((e) => e === emotion || kept.includes(e));
 }
 
-function section(parent: HTMLElement, title: string): HTMLElement {
-	const el = parent.createDiv('fu-section');
-	el.createEl('h3', { text: title });
+/** A bordered box with its title on a banner across the top edge. */
+function section(parent: HTMLElement, title: string, cls = ''): HTMLElement {
+	const el = parent.createDiv({ cls: ['fu-section', cls].filter(Boolean), attr: { 'aria-label': title } });
+	el.createDiv({ cls: 'fu-banner', text: title });
 	return el;
+}
+
+/** A bordered box with its title on a vertical tab down the left edge. */
+function tabbedSection(parent: HTMLElement, title: string, cls = ''): HTMLElement {
+	const el = parent.createDiv({ cls: ['fu-section', 'is-tabbed', cls].filter(Boolean), attr: { 'aria-label': title } });
+	el.createDiv({ cls: 'fu-sidetab', attr: { 'aria-hidden': 'true' } }).createSpan({ text: title });
+	return el;
+}
+
+function capitalize(text: string): string {
+	return text.charAt(0).toUpperCase() + text.slice(1);
 }
 
 function button(parent: HTMLElement, text: string, onClick: () => void, cls = ''): HTMLButtonElement {
