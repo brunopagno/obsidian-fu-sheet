@@ -1,4 +1,4 @@
-import { App, FileView, getFrontMatterInfo, setIcon, TFile } from 'obsidian';
+import { App, Component, FileView, getFrontMatterInfo, MarkdownRenderer, setIcon, TFile } from 'obsidian';
 
 export type Data = Record<string, unknown>;
 
@@ -112,6 +112,8 @@ const EMOTIONS = EMOTION_PAIRS.flat();
 
 export class SheetView extends FileView {
 	character: Character = withDefaults(undefined);
+	/** Owns the rendered markdown previews; replaced on every render. */
+	private previews = new Component();
 
 	getViewType() { return VIEW_TYPE; }
 	getIcon() { return 'scroll-text'; }
@@ -175,13 +177,19 @@ export class SheetView extends FileView {
 		this.render(root);
 
 		root.scrollTop = scrollTop;
-		focusable()[focusedIndex]?.focus();
+		const target = focusable()[focusedIndex];
+		if (target instanceof HTMLTextAreaElement) {
+			target.parentElement?.addClass('is-editing');
+		}
+		target?.focus();
 	}
 
 	// ------------------------------------------------------------ sections
 
 	private render(root: HTMLElement) {
 		root.empty();
+		this.removeChild(this.previews);
+		this.previews = this.addChild(new Component());
 		const sheet = root.createDiv('fu-inner');
 
 		this.renderHeader(sheet);
@@ -364,12 +372,13 @@ export class SheetView extends FileView {
 		const file = this.file;
 		if (!file) { return; }
 
-		const notes = section(parent, 'Notes').createEl('textarea', {
+		const notes = section(parent, 'Notes').createDiv().createEl('textarea', {
 			cls: 'fu-notes',
 			attr: { placeholder: 'Backstory, session notes…', 'aria-label': 'Notes' },
 		});
 
 		notes.value = await readNoteBody(this.app, file);
+		this.markdownArea(notes);
 
 		notes.onchange = () => {
 			const body = notes.value.trim();
@@ -394,7 +403,50 @@ export class SheetView extends FileView {
 			input.ariaLabel = spec.placeholder ?? null;
 		}
 		this.bind(input, obj, spec.key, spec.redraw);
+		if (input instanceof HTMLTextAreaElement) {
+			this.markdownArea(input);
+		}
 		return input;
+	}
+
+	/**
+	 * Shows the textarea's text as rendered markdown until it's clicked (or tabbed into),
+	 * then swaps back to the raw text; leaving the textarea renders it again.
+	 * Empty textareas stay as plain textareas so their placeholder shows.
+	 */
+	private markdownArea(textarea: HTMLTextAreaElement) {
+		const container = textarea.parentElement;
+		if (!container) { return; }
+
+		const sourcePath = this.file?.path ?? '';
+		const preview = container.createDiv({ cls: 'fu-preview markdown-rendered', attr: { tabindex: '0' } });
+
+		const showPreview = () => {
+			preview.empty();
+			const text = textarea.value.trim();
+			container.toggleClass('is-editing', !text);
+			if (text) {
+				void MarkdownRenderer.render(this.app, text, preview, sourcePath, this.previews);
+			}
+		};
+		const edit = () => {
+			container.addClass('is-editing');
+			textarea.focus();
+		};
+
+		preview.addEventListener('click', (event) => {
+			const link = (event.target as HTMLElement).closest('a');
+			if (link?.hasClass('internal-link')) {
+				event.preventDefault();
+				void this.app.workspace.openLinkText(link.getAttr('data-href') ?? link.getAttr('href') ?? '', sourcePath, event.ctrlKey || event.metaKey);
+			} else if (!link) {
+				event.preventDefault();
+				edit();
+			}
+		});
+		preview.addEventListener('focus', edit);
+		textarea.addEventListener('blur', showPreview);
+		showPreview();
 	}
 
 	/** A round badge (level, Fabula points, zenit) bound to a top-level value. */

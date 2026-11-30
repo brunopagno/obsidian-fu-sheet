@@ -599,3 +599,45 @@
 		grid-template-columns: minmax(0, 1fr) 60px;
 	}
 }
+
+/* ------------------------------------------------------------ markdown previews */
+
+/* Text areas show rendered markdown until clicked. */
+.fu-sheet :not(.is-editing) > textarea {
+	display: none;
+}
+
+.fu-sheet .is-editing > .fu-preview {
+	display: none;
+}
+
+.fu-preview {
+	min-height: 3em;
+	padding: 5px 8px;
+	color: var(--text-normal);
+	font-size: var(--font-ui-medium);
+	line-height: 1.4;
+	cursor: text;
+	user-select: text;
+}
+
+.fu-label + textarea + .fu-preview {
+	padding-top: 18px;
+}
+
+.fu-preview:focus-visible {
+	outline: 2px solid var(--fu-line-strong);
+	outline-offset: 1px;
+}
+
+.fu-preview > :first-child {
+	margin-top: 0;
+}
+
+.fu-preview > :last-child {
+	margin-bottom: 0;
+}
+
+.fu-section > div > .fu-preview {
+	min-height: 8em;
+}
