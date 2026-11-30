@@ -58,7 +58,7 @@ async function copyCharacter(view: SheetView) {
 	const file = view.file;
 	if (!file) { return; }
 
-	const data: Data = { name: file.basename, ...JSON.parse(JSON.stringify(view.character)) };
+	const data: Data = { name: file.basename, ...(JSON.parse(JSON.stringify(view.character)) as Data) };
 	data.name = file.basename;
 	delete data['fu-sheet'];
 	const notes = await readNoteBody(view.app, file);

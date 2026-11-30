@@ -1,10 +1,23 @@
 import { App, FileView, getFrontMatterInfo, setIcon, TFile } from 'obsidian';
 
-export type Data = Record<string, any>;
+export type Data = Record<string, unknown>;
+
+/** A character after `withDefaults`: these keys are guaranteed to hold an object or array. */
+export interface Character extends Data {
+	attributes: Data;
+	classes: Data[];
+	weapons: Data[];
+	armor: Data;
+	shield: Data;
+	accessories: Data[];
+	spells: Data[];
+	bonds: Data[];
+	inventory: Data[];
+}
 
 export const VIEW_TYPE = 'fu-sheet-view';
 
-export const DEFAULTS: Data = {
+export const DEFAULTS: Character = {
 	'fu-sheet': true,
 	level: 5,
 	identity: '',
@@ -98,7 +111,7 @@ const EMOTION_PAIRS = [
 const EMOTIONS = EMOTION_PAIRS.flat();
 
 export class SheetView extends FileView {
-	character: Data = {};
+	character: Character = withDefaults(undefined);
 
 	getViewType() { return VIEW_TYPE; }
 	getIcon() { return 'scroll-text'; }
@@ -124,7 +137,7 @@ export class SheetView extends FileView {
 
 	// ------------------------------------------------------------ data
 
-	private read(): Data {
+	private read(): Character {
 		const frontmatter = this.file ? this.app.metadataCache.getFileCache(this.file)?.frontmatter : undefined;
 		return withDefaults(frontmatter);
 	}
@@ -142,7 +155,7 @@ export class SheetView extends FileView {
 				if (value === undefined) {
 					delete frontmatter[key];
 				} else {
-					frontmatter[key] = JSON.parse(JSON.stringify(value));
+					frontmatter[key] = JSON.parse(JSON.stringify(value)) as unknown;
 				}
 			}
 		});
@@ -211,27 +224,25 @@ export class SheetView extends FileView {
 		const body = tabbedSection(parent, 'Bonds', 'fu-bonds');
 
 		this.list(body, this.character.bonds, 'bond', (row, bond) => {
-			if (!Array.isArray(bond.emotions)) {
-				bond.emotions = [];
-			}
+			const emotions = arrayAt<unknown>(bond, 'emotions');
 			this.field(row, bond, BOND_NAME);
 
-			const emotions = row.createDiv('fu-emotions');
+			const ticks = row.createDiv('fu-emotions');
 			for (const pair of EMOTION_PAIRS) {
-				const group = emotions.createDiv('fu-emotion-pair');
+				const group = ticks.createDiv('fu-emotion-pair');
 				for (const emotion of pair) {
 					const tick = group.createEl('label', { cls: 'fu-tick' });
 					const checkbox = tick.createEl('input', { type: 'checkbox' });
-					checkbox.checked = bond.emotions.includes(emotion);
+					checkbox.checked = emotions.includes(emotion);
 					checkbox.onchange = () => {
-						bond.emotions = toggleEmotion(bond.emotions, emotion);
+						bond.emotions = toggleEmotion(emotions, emotion);
 						this.saveAndRerender();
 					};
 					tick.appendText(emotion);
 				}
 			}
 
-			const strength = bond.emotions.length;
+			const strength = emotions.length;
 			row.createSpan({
 				cls: strength ? 'fu-strength' : 'fu-strength is-zero',
 				text: String(strength),
@@ -321,7 +332,7 @@ export class SheetView extends FileView {
 
 	private renderClasses(parent: HTMLElement) {
 		const body = section(parent, 'Classes', 'fu-classes');
-		const classes: Data[] = this.character.classes;
+		const classes = this.character.classes;
 
 		const total = classes.reduce((sum, characterClass) => sum + (Number(characterClass?.level) || 0), 0);
 		body.createSpan({
@@ -331,10 +342,7 @@ export class SheetView extends FileView {
 
 		this.list(body, classes, 'class', (row, characterClass) => {
 			this.fields(row, characterClass, CLASS);
-			if (!Array.isArray(characterClass.skills)) {
-				characterClass.skills = [];
-			}
-			this.list(row.createDiv('fu-nested'), characterClass.skills, 'skill', (skillRow, skill) => {
+			this.list(row.createDiv('fu-nested'), arrayAt<Data>(characterClass, 'skills'), 'skill', (skillRow, skill) => {
 				this.fields(skillRow, skill, SKILL);
 			});
 		});
@@ -400,7 +408,7 @@ export class SheetView extends FileView {
 
 	/** Shows `obj[key]` in the input and saves it back on change. */
 	private bind(input: HTMLInputElement | HTMLTextAreaElement, obj: Data, key: string, redraw = false) {
-		input.value = String(obj[key] ?? '');
+		input.value = displayValue(obj[key]);
 		input.onchange = () => {
 			obj[key] = parseValue(input.value);
 			if (redraw) {
@@ -451,14 +459,26 @@ export async function readNoteBody(app: App, file: TFile): Promise<string> {
 	return text.slice(getFrontMatterInfo(text).contentStart).trim();
 }
 
-function withDefaults(frontmatter: Data | undefined): Data {
-	const character = { ...structuredClone(DEFAULTS), ...structuredClone(frontmatter ?? {}) };
+function withDefaults(frontmatter: Data | undefined): Character {
+	const character: Data = { ...structuredClone(DEFAULTS), ...structuredClone(frontmatter ?? {}) };
 	for (const [key, fallback] of Object.entries(DEFAULTS)) {
-		if (typeof fallback === 'object' && !sameShape(character[key], fallback)) {
+		if (typeof fallback === 'object' && fallback !== null && !sameShape(character[key], fallback)) {
 			character[key] = structuredClone(fallback);
 		}
 	}
-	return character;
+	// The loop above guarantees every object/array key of Character has the right shape.
+	return character as Character;
+}
+
+/** `obj[key]` as an array, replacing it with an empty one if it isn't. */
+function arrayAt<T>(obj: Data, key: string): T[] {
+	const value = obj[key];
+	if (Array.isArray(value)) {
+		return value as T[];
+	}
+	const list: T[] = [];
+	obj[key] = list;
+	return list;
 }
 
 function sameShape(value: unknown, fallback: object): boolean {
@@ -478,17 +498,26 @@ function parseValue(text: string): string | number | undefined {
 	return Number.isFinite(number) ? number : value;
 }
 
+function displayValue(value: unknown): string {
+	switch (typeof value) {
+		case 'string': return value;
+		case 'number':
+		case 'boolean': return String(value);
+		case 'object': return value === null ? '' : JSON.stringify(value);
+		default: return '';
+	}
+}
+
 function diceSize(value: unknown): number {
 	return Number(String(value).replace(/^d/i, '')) || 8;
 }
 
-function toggleEmotion(current: string[], emotion: string): string[] {
+function toggleEmotion(current: unknown[], emotion: string): string[] {
 	if (current.includes(emotion)) {
-		return current.filter((e) => e !== emotion);
+		return EMOTIONS.filter((e) => e !== emotion && current.includes(e));
 	}
 	const pair = EMOTION_PAIRS.find((p) => p.includes(emotion)) ?? [];
-	const kept = current.filter((e) => !pair.includes(e));
-	return EMOTIONS.filter((e) => e === emotion || kept.includes(e));
+	return EMOTIONS.filter((e) => e === emotion || (current.includes(e) && !pair.includes(e)));
 }
 
 /** A bordered box with its title on a banner across the top edge. */

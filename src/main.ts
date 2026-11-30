@@ -7,7 +7,7 @@ export default class FuSheetPlugin extends Plugin {
 	settings: Settings = DEFAULT_SETTINGS;
 
 	async onload() {
-		this.settings = { ...DEFAULT_SETTINGS, ...(await this.loadData()) };
+		this.settings = { ...DEFAULT_SETTINGS, ...((await this.loadData()) as Partial<Settings> | null) };
 		this.addSettingTab(new SettingTab(this.app, this));
 
 		this.registerView(VIEW_TYPE, (leaf) => {
